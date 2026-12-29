@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "upgrader",
+  "version": "1.0.0",
+  "name": "Upgrader",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["upgrader.UpgraderMod"],
+    "client": ["upgrader.client.UpgraderClient"]
+  },
+  "mixins": ["upgrader.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "1.21.1", "fabric-api": "*", "java": ">=21" }
+}
