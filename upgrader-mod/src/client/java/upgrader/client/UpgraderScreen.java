@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,7 @@ import java.util.*;
 
 public class UpgraderScreen extends Screen {
     private static final long SPIN_MS = 4000;
+    private static final int PER_PAGE = 6;
 
     private Net.Open data;
     private String target = "";
@@ -87,18 +89,19 @@ public class UpgraderScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("<"), b -> turn(-1)).bounds(x + 253, y + 152, 22, 18).build());
         addRenderableWidget(Button.builder(Component.literal(">"), b -> turn(1)).bounds(x + 278, y + 152, 22, 18).build());
 
-        for (int i = 0; i < 4; i++) {
+        // сетка целей: 2 колонки по 3 строки
+        for (int i = 0; i < PER_PAGE; i++) {
             int index = i;
-            results.add(addRenderableWidget(Button.builder(Component.empty(), b -> {
-                int n = page * 4 + index;
+            results.add(addRenderableWidget(Button.builder(Component.empty(), btn -> {
+                int n = page * PER_PAGE + index;
                 if (!spinning() && n < found.size()) { target = found.get(n); result = null; }
-            }).bounds(x, y + 172 + i * 16, 300, 16).build()));
+            }).bounds(x + (i % 2) * 151, y + 172 + (i / 2) * 21, 149, 20).build()));
         }
         filter();
     }
 
     private void turn(int d) {
-        int pages = Math.max(1, (found.size() + 3) / 4);
+        int pages = Math.max(1, (found.size() + PER_PAGE - 1) / PER_PAGE);
         page = Math.floorMod(page + d, pages);
         labels();
     }
@@ -116,14 +119,10 @@ public class UpgraderScreen extends Screen {
 
     private void labels() {
         for (int i = 0; i < results.size(); i++) {
-            int n = page * 4 + i;
+            int n = page * PER_PAGE + i;
             Button b = results.get(i);
             b.visible = n < found.size();
-            if (b.visible) {
-                String k = found.get(n);
-                String kind = k.startsWith("mob:") ? "[моб] " : "";
-                b.setMessage(Component.literal(kind + name(k) + " — " + Math.round(data.catalog().get(k))));
-            }
+            b.setTooltip(b.visible ? Tooltip.create(Component.literal(name(found.get(n)))) : null);
         }
     }
 
@@ -168,6 +167,15 @@ public class UpgraderScreen extends Screen {
         super.render(g, mouseX, mouseY, delta);
         int x = left(), y = top(), cx = x + 150, cy = y + 52;
 
+        for (int i = 0; i < results.size(); i++) {
+            Button b = results.get(i);
+            if (!b.visible) continue;
+            String k = found.get(page * PER_PAGE + i);
+            g.renderItem(icon(k), b.getX() + 2, b.getY() + 2);
+            g.drawString(font, font.plainSubstrByWidth(name(k), 126), b.getX() + 21, b.getY() + 2, 0xFFFFFFFF);
+            g.drawString(font, String.valueOf(Math.round(data.catalog().get(k))), b.getX() + 21, b.getY() + 11, 0xFFF0C040);
+        }
+
         boolean showSpin = result != null;
         double stake = showSpin ? shownStake : data.stake();
         double price = data.catalog().getOrDefault(target, 0.0);
@@ -175,7 +183,9 @@ public class UpgraderScreen extends Screen {
                 : canSpin() ? Math.min(UpgraderMod.MAX_CHANCE, stake / price * UpgraderMod.MAX_CHANCE) : 0;
 
         slot(g, x + 44, y, showSpin ? ItemStack.EMPTY : icon(data.icon()), stake);
+        if (!showSpin && !data.icon().isEmpty()) label(g, name(data.icon()), x + 44, y + 54);
         slot(g, x + 256, y, icon(target), price);
+        if (!target.isEmpty()) label(g, name(target), x + 256, y + 54);
 
         // кольцо: оранжевая дуга = шанс
         for (int a = 0; a < 360; a++) dot(g, cx, cy, a / 360.0, 40, 6, a / 360.0 < chance ? 0xFFF0A030 : 0xFF363D50);
@@ -198,6 +208,10 @@ public class UpgraderScreen extends Screen {
         g.drawCenteredString(font, text, cx, cy - 9, 0xFFE07040);
         String under = showSpin && !spinning() ? (result.win() ? "ПОБЕДА!" : "слив :(") : "шанс";
         g.drawCenteredString(font, under, cx, cy + 3, 0xFFB0B8C8);
+    }
+
+    private void label(GuiGraphics g, String text, int cx, int y) {
+        g.drawCenteredString(font, font.plainSubstrByWidth(text, 84), cx, y, 0xFFFFFFFF);
     }
 
     private void slot(GuiGraphics g, int cx, int y, ItemStack stack, double value) {

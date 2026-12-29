@@ -5,6 +5,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,7 +16,7 @@ import java.util.*;
 
 /** Деп построек: Shift+ПКМ угол 1, угол 2, третий раз подтверждает. */
 public class Buildings {
-    private static final int MAX_VOLUME = 100_000;
+    private static final int MAX_VOLUME = 300_000;
 
     private record Selection(ServerLevel level, BlockPos a, BlockPos b) {}
 
@@ -44,7 +45,7 @@ public class Buildings {
         } else {
             double value = total(s, true);
             SELECTIONS.remove(p.getUUID());
-            if (value <= 0) { say(p, "Тут нет поставленных игроком блоков"); return; }
+            if (value <= 0) { say(p, "Тут нечего депать"); return; }
             UpgraderState.get(p.server).addStake(p.getUUID(), value, "item:minecraft:oak_door");
             UpgraderMod.open(p);
         }
@@ -57,8 +58,10 @@ public class Buildings {
         double sum = 0;
         for (BlockPos mutable : BlockPos.betweenClosed(s.a, s.b)) {
             BlockPos pos = mutable.immutable();
-            if (!state.isPlaced(s.level, pos)) continue;
             BlockState block = s.level.getBlockState(pos);
+            // природный ландшафт считается, только если его поставил игрок
+            if (block.isAir() || (isNatural(block) && !state.isPlaced(s.level, pos))) continue;
+            if (isSecondHalf(block)) continue;
             double v = Values.ALL.getOrDefault(Values.itemKey(block.getBlock().asItem()), 0.0);
             if (v <= 0) continue;
             sum += v;
@@ -84,6 +87,24 @@ public class Buildings {
             }
         }
         return sum;
+    }
+
+    private static boolean isNatural(BlockState b) {
+        return b.is(BlockTags.DIRT) || b.is(BlockTags.BASE_STONE_OVERWORLD) || b.is(BlockTags.BASE_STONE_NETHER)
+                || b.is(BlockTags.SAND) || b.is(BlockTags.LEAVES) || b.is(BlockTags.SNOW) || b.is(BlockTags.ICE)
+                || b.is(BlockTags.COAL_ORES) || b.is(BlockTags.IRON_ORES) || b.is(BlockTags.COPPER_ORES)
+                || b.is(BlockTags.GOLD_ORES) || b.is(BlockTags.REDSTONE_ORES) || b.is(BlockTags.LAPIS_ORES)
+                || b.is(BlockTags.EMERALD_ORES) || b.is(BlockTags.DIAMOND_ORES)
+                || b.is(Blocks.GRAVEL) || b.is(Blocks.CLAY) || b.is(Blocks.END_STONE) || b.is(Blocks.OBSIDIAN)
+                || b.is(Blocks.NETHER_QUARTZ_ORE) || b.is(Blocks.ANCIENT_DEBRIS)
+                || b.canBeReplaced();
+    }
+
+    /** Верх двери или высокого растения и изголовье кровати не считаются второй раз. */
+    private static boolean isSecondHalf(BlockState b) {
+        return (b.getBlock() instanceof BedBlock && b.getValue(BedBlock.PART) == BedPart.HEAD)
+                || (b.getBlock() instanceof DoorBlock && b.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER)
+                || (b.getBlock() instanceof DoublePlantBlock && b.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER);
     }
 
     private static void outline(ServerPlayer p, Selection s) {

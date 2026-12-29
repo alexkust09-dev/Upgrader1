@@ -52,7 +52,8 @@ public class UpgraderMod implements ModInitializer {
 
         // деп моба
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (!player.getItemInHand(hand).is(UPGRADER) || !(entity instanceof Mob mob) || player.isSpectator())
+            var target = entity instanceof net.minecraft.world.entity.boss.EnderDragonPart part ? part.parentMob : entity;
+            if (!player.getItemInHand(hand).is(UPGRADER) || !(target instanceof Mob mob) || player.isSpectator())
                 return InteractionResult.PASS;
             if (player instanceof ServerPlayer sp && mob.isAlive()) {
                 boolean precious = mob.hasCustomName() || (mob instanceof TamableAnimal t && t.isTame());
@@ -60,6 +61,9 @@ public class UpgraderMod implements ModInitializer {
                     sp.displayClientMessage(Component.literal("Это питомец! Чтобы депнуть, нажми Shift+ПКМ"), true);
                 } else {
                     UpgraderState.get(sp.server).addStake(sp.getUUID(), Values.of(mob), Values.mobKey(mob.getType()));
+                    if (mob instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon
+                            && sp.serverLevel().getDragonFight() != null)
+                        sp.serverLevel().getDragonFight().setDragonKilled(dragon);
                     mob.discard();
                     open(sp);
                 }
